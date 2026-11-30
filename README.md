@@ -165,7 +165,9 @@ Example configuration file:
     "buffer-size": 10000,
     "max-records-per-file": 1000000000,
     "overwrite-h5": false,
-    "max-vehicles": null
+    "max-vehicles": null,
+    "max-steps": null,
+    "map-graphml": null
   },
   "run": {
     "vehicles-path": "benchmarks/od-matrices/INPUT-od-matrix-10-vehicles.parquet"
@@ -193,7 +195,7 @@ Example configuration file:
 
 | Parameter                  | Description                                                  | Default                  |
 |----------------------------|--------------------------------------------------------------|--------------------------|
-| `departure-time`           | Simulation start time                                        | required                 |
+| `departure-time`           | Simulation start time                                        | current time             |
 | `round-frequency-s`        | Time step duration in seconds                                | 5                        |
 | `k-alternatives`           | Number of alternative routes to compute                      | 1                        |
 | `map-update-freq-s`        | Frequency to update traffic conditions                       | 1                        |
@@ -203,7 +205,7 @@ Example configuration file:
 | `walltime-s`               | Time limit when simulation is saved                          | -                        |
 | `saving-interval-s`        | Interval for saving intermediate results                     | -                        |
 | `speeds-path`              | Path to CSV with temporary speed restrictions                | -                        |
-| `travel-time-limit-perc`   | Travel time limit as percentage                              | 0.1                      |
+| `travel-time-limit-perc`   | Required relative travel-time improvement                    | 0.0                      |
 | `continue-from`            | Path to pickle file to continue previous simulation          | -                        |
 | `stuck-detection`          | Number of steps before stuck detection triggers (0=disabled) | 0                        |
 | `plateau-default-route`    | Recalculate default route with Plateau                       | false                    |
@@ -211,6 +213,12 @@ Example configuration file:
 | `max-records-per-file`     | Rotate HDF5 file after this many records                     | 1000000000               |
 | `overwrite-h5`             | Remove existing FCD HDF5 parts before starting               | false                    |
 | `max-vehicles`             | Maximum number of vehicles loaded from the input             | unlimited                |
+| `max-steps`                | Maximum total steps, including steps before resuming        | unlimited                |
+| `vehicle-frequency-override-s` | Override per-vehicle rerouting/update interval in seconds | use input                |
+| `fcd-sampling-period-override-s` | Override per-vehicle FCD sampling interval in seconds  | use input                |
+| `async-fcd-writer`         | Write FCD batches in a separate process                      | false                    |
+| `fcd-writer-queue-size`    | Maximum queued batches for the asynchronous writer          | 4                        |
+| `map-graphml`             | Explicit matching map path, inside `ruth-simulator`          | use input bbox/date      |
 
 The optional `"ace"` section controls native execution and validation:
 
@@ -248,7 +256,7 @@ ruth-simulator \
   --departure-time="2026-05-05 07:00:00" --k-alternatives=4 --seed=7 \
   run \
   --alt-dijkstra-fastest=0.3 --selection-random=0.3 \
-  "INPUT-od-matrix-10-vehicles.parquet"
+  "benchmarks/od-matrices/INPUT-od-matrix-10-vehicles.parquet"
 ```
 
 For the C++-based execution (with MPI), select Plateau-based routing, and set remaining parameters as needed: 
@@ -261,7 +269,7 @@ mpirun -n 128 ruth-simulator \
   run \
   --alt-plateau-fastest=1.0 \
   --selection-random=1.0 \
-  "INPUT-od-matrix-10-vehicles.parquet"
+  "benchmarks/od-matrices/INPUT-od-matrix-10-vehicles.parquet"
 ```
 
 ## Input Datasets
@@ -293,9 +301,17 @@ Configure how vehicles select from computed alternative routes:
 
 - **`first`**: Always use the first alternative found
 - **`random`**: Randomly select from available alternatives
-- **`ptdr`**: Use PTDR algorithm (requires `ptdr-path` in configuration)
+- **`ptdr`**: PTDR algorithm (currently disabled)
 
 > **Note:** Sum of alternative percentages must equal sum of selection percentages.
+
+### Environment settings
+
+| Variable | Values / effect | Default |
+| --- | --- | --- |
+| `RUTH_MAP_POLICY` | `drive-v2`: current custom motor-road filter, excluding construction; `drive-v1`: OSMnx built-in `drive`. Applies to bbox downloads and their cache namespace; explicit GraphML files are loaded directly | `drive-v2` |
+| `RUTH_PLATEAU_DEFAULT_ROUTE_SPEEDS` | `current` (also `current_speed`, `current_speeds`) uses current traffic speeds for Plateau baseline routes; other values use maximum speeds | `max` |
+| `LOG_LEVEL` | Set to `debug` for simulator debug logging | INFO |
 
 ### Speed Restrictions
 
